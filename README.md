@@ -1,146 +1,51 @@
-# PARUT
+# 파릇
 
-![파릇 — 산지의 신선함이, 당신의 식탁까지](./docs/images/parut-banner.png)
+일반상품과 한정 수량 타임딜을 함께 운영하는 신선식품 마켓플레이스 백엔드
 
-일반상품과 한정 수량 타임딜을 함께 운영하는 신선식품 마켓플레이스입니다. 회원과 상품 관리부터 재고 선점, 주문, 결제, 배송, 환불, 구매확정, 정산과 알림까지의 흐름을 마이크로서비스로 구성했습니다.
+[서비스 열기](https://parut.vercel.app/) &nbsp;|&nbsp; [시연 영상](docs/presentation/parut-demo.mp4) &nbsp;|&nbsp; [설계 문서](docs/DETAILS.md) &nbsp;|&nbsp; [화면 데모](https://github.com/ssongcookie/parut_frontend)
 
-## 발표자료와 시연영상
+<p align="center">
+  <img src="docs/images/parut-banner.png" alt="파릇 — 산지의 신선함이, 당신의 식탁까지" width="720">
+</p>
 
-- [프로젝트 발표자료](./docs/presentation/parut-presentation.pdf)
-- [서비스 시연영상](./docs/presentation/parut-demo.mp4)
-- [프로젝트 Notion](https://innovative-sunshine-4ce.notion.site/5-PARUT-7e486ebf7b7f83c7930501b89ac2c0dc?pvs=73)
+## 개요
 
-## 핵심 기능
+- 기간: 2026.08 – 2026.10
+- 인원과 역할: 6인 팀 (고도화 단계 4인), 백엔드, 환불과 정산 정책 설계
+- 스택: Java, Spring Boot, Spring Data JPA, Spring Cloud Gateway, OpenFeign, WebClient, PostgreSQL, Redis, Kafka, Docker, Prometheus, Grafana, JUnit 5, Postman, JMeter
+
+## 문제
+
+- 농산물은 오래 보관할 수 없어서, 남은 재고나 모양이 못난 B급 상품은 팔 곳이 없으면 그대로 버려짐
+- 초기에 기능 범위와 환불, 정산 정책 기준이 불명확해 일정과 정합성 리스크 존재
+- 첫 통합 테스트에서는 연동 오류가 연쇄 발생해 수동 검증에 몇 시간씩 소요됨
+- 정산 완료 API는 1만 건 기준 건별 UPDATE와 커밋 10,000회로 약 2초 소요(트랜잭션 구간 97%)
+- 가설: 트랜잭션 횟수는 줄이되, 실패할 때 되돌리는 범위는 작게 묶어야 함
+
+## 핵심 판단
+
+- **MVP 스코프 컷 결정**: 전 도메인 범위가 급증하는 상품 옵션(중량, 구성)을 제외하고, 시연 필수 흐름(주문, 결제, 배송)을 P0로, 정산과 환불을 P1~P2로 분리해 5주 일정 리스크 차단
+- **신선식품 환불, 정산 정책 설계**: 정산 단위를 배송 그룹에서 주문상품 단위로 재정의. 배송 완료된 신선식품은 환불 시 재고 복구 대상에서 제외. 판매자 승인, 거절 후 환불 재요청을 제한해 정산 계산 시점에 환불 상태가 바뀌지 않도록 고정. 배송완료 7일 후 자동 구매확정으로 정산 지연 방지
+- **QA 자동화**: Postman 74요청 174단언을 Newman CLI로 일괄 실행해 HTML 리포트 공유
+- **정산 대안 3개 비교 및 롤백 제어**: 부분 인덱스(효과 불규칙)와 비동기 병렬(락 경합) 기각 후 100건 청크 벌크 UPDATE 결정. 500건(180ms)이 95ms 빨랐으나 실패 시 롤백 범위가 5배라 100건 유지(250건 강제 오류 주입 실험으로 첫 100건 커밋 유지 검증)
+- **동시성과 예외 분리**: 최대 50건을 한 트랜잭션으로 묶어 1건 실패에 전체가 되돌려지던 다건 정산을 항목별 독립 트랜잭션(REQUIRES_NEW)으로 분리해 부분 성공 보장, PG 취소와 환불 DB 트랜잭션 분리
+
+## 결과
+
+- 직접 제안한 신선식품 도메인 기획이 팀 프로젝트 주제로 채택
+- 1만 건 정산 실행 시간 1,953.9ms → 284.0ms (85.5% 단축, 5회 중앙값), 처리량 6.9배
+- JMeter 동시 요청 71회와 성공 920건 대조에서 중복 성공 0건, 오류 0%, DB deadlocks 0건 검증
+
+## 주요 기능
 
 - 회원가입, 로그인, 사용자 상태 검증과 배송지 관리
-- 일반상품과 타임딜 상품 등록 및 조회
-- 일반상품 재고 선점, 확정과 복구
-- 타임딜 재고 선점과 구매 예약
+- 일반상품과 타임딜 상품 등록, 재고 선점과 구매 예약
 - 장바구니, 주문 생성, 결제와 주문 취소
 - 배송 상태 관리와 자동 배송완료
-- 환불 요청, 승인과 거절
-- 수동 및 자동 구매확정
-- 정산 생성, 조회와 일괄 완료
-- 타임딜 오픈 임박 알림
+- 환불 요청, 승인과 거절, 수동 및 자동 구매확정
+- 정산 생성, 조회와 일괄 완료, 타임딜 오픈 임박 알림
 
-## 서비스 구성
+## 더 보기
 
-| 서비스 | 역할 |
-| --- | --- |
-| Gateway Service | 외부 요청 라우팅, JWT 검증과 사용자 식별 정보 전달 |
-| User Service | 회원, 인증, 사용자 상태와 주소 관리 |
-| Product Service | 일반상품, 일반 재고, 타임딜과 타임딜 재고 관리 |
-| Order Service | 장바구니, 주문, 결제, 배송, 환불, 구매확정과 정산 관리 |
-| Notification Service | Kafka 이벤트를 소비해 사용자 알림 생성 및 조회 |
-
-### 전체 서비스 아키텍처
-
-```mermaid
-flowchart TB
-    Client[Client] --> Gateway[Gateway Service]
-
-    subgraph Services[서비스 계층]
-        User[User Service]
-        Product[Product Service]
-        Order[Order Service]
-        Notification[Notification Service]
-    end
-
-    Gateway --> User
-    Gateway --> Product
-    Gateway --> Order
-    Gateway --> Notification
-
-    subgraph Database[PostgreSQL · 서비스별 스키마 분리]
-        UserDB[(user_schema)]
-        ProductDB[(product_schema)]
-        OrderDB[(order_schema)]
-        NotificationDB[(notification_schema)]
-    end
-
-    User --> UserDB
-    Product --> ProductDB
-    Order --> OrderDB
-    Notification --> NotificationDB
-```
-
-Gateway를 단일 진입점으로 두고 사용자, 상품, 주문, 알림을 담당하는 4개 서비스로 구성했습니다. 각 서비스의 데이터는 PostgreSQL의 독립 스키마로 관리합니다.
-
-| 공통 구성 | 역할 |
-| --- | --- |
-| OpenFeign · WebClient | 서비스 간 HTTP 통신 |
-| Redis | 캐시, 재고 선점 및 시간 예약 관리 |
-| Kafka | 서비스 간 이벤트 전달 |
-| Prometheus · Grafana | 메트릭 수집 및 모니터링 |
-| Docker · Docker Compose | 서비스와 인프라 컨테이너 구성 |
-
-## 기술 스택
-
-| 구분 | 기술 |
-| --- | --- |
-| Backend | Java, Spring Boot, Spring Data JPA, Spring Cloud Gateway, OpenFeign, WebClient |
-| Data and Messaging | PostgreSQL, Redis, Kafka |
-| Infrastructure | Docker, Docker Compose, Prometheus, Grafana |
-| Test | JUnit 5, Postman, JMeter |
-
-## 주요 설계
-
-### 일반 재고 동시성 제어
-
-동시 재고 선점에서 발생하는 락 충돌을 줄이기 위해 비관적 쓰기 락을 적용했습니다. 여러 재고를 처리할 때는 ID 순서로 잠가 교착 상태 가능성을 낮추고, 주문상품별 이벤트 이력으로 중복 반영을 방지합니다.
-
-### 타임딜 재고 선점
-
-Redis Lua Script로 재고 확인과 차감을 원자적으로 처리합니다. 중복 주문, 재고 부족과 재고 미초기화 상태를 구분하며, 예약 취소나 만료 시 재고를 복구합니다.
-
-### 타임딜 상태 전환
-
-Redis Sorted Set에 오픈과 종료 예정 시각을 저장합니다. 예정 시각이 지난 처리 대상을 조회하고, Lua Script로 대상을 원자적으로 선점합니다.
-
-### 알림 이벤트 전달
-
-타임딜 오픈 임박 이벤트를 Outbox에 저장한 뒤 별도 Publisher가 Kafka로 발행합니다. Notification Service는 이벤트를 소비해 사용자 알림을 생성합니다.
-
-### 배치 처리
-
-커서 기반 분할 조회로 한 번에 처리하는 대상 수를 제한합니다. 항목별 트랜잭션을 적용해 한 건의 업무상 실패가 다른 대상의 처리 결과를 되돌리지 않도록 했습니다.
-
-### 정산 일괄 완료
-
-관리자의 일괄 완료 요청은 정산별 독립 트랜잭션으로 처리하고 항목별 성공과 실패 결과를 반환합니다. 예상 가능한 상태 오류와 낙관적 락 충돌은 해당 정산의 실패로 기록하며, 예상하지 못한 시스템 오류는 전체 요청 밖으로 전파합니다.
-
-## 성능 검증
-
-로컬 Docker 환경의 단일 서비스 인스턴스를 대상으로 JMeter 부하 테스트를 수행했습니다. 아래 수치는 해당 측정 환경에서 얻은 결과입니다.
-
-### 일반 재고 선점
-
-초기 재고 1,000개에 500건의 동시 요청을 보내 개선 전후를 비교했습니다.
-
-| 지표 | 개선 전 | 개선 후 |
-| --- | ---: | ---: |
-| 락 충돌 실패율 | 65.4% | 0% |
-| P95 응답 시간 | 11,751ms | 6,765ms |
-| 처리량 | 10.7 req/s | 14.6 req/s |
-
-테스트 시나리오와 실행 방법은 [일반 재고 성능 테스트 문서](./product-service/performance-test/product_stock/README.md)에 정리했습니다.
-
-### 타임딜 동시 구매
-
-초기 재고 100개에 500건의 동시 구매 요청을 보내 재고 상태와 성능을 비교했습니다.
-
-| 지표 | 개선 전 | 개선 후 |
-| --- | ---: | ---: |
-| 구매 및 예약 결과 | 구매 이력 500건, 예약 수량 58 | 예약 성공 100건, 예약 수량 100 |
-| P95 응답 시간 | 12,848.95ms | 8,023ms |
-| 처리량 | 38.16 req/s | 61.30 req/s |
-
-테스트 시나리오와 실행 방법은 [타임딜 성능 테스트 문서](./product-service/performance-test/timedeal/README.md)에 정리했습니다.
-
-## 서비스별 문서
-
-- [Gateway Service](./gateway-service/README.md)
-- [User Service](./user-service/README.md)
-- [Product Service](./product-service/README.md)
-- [Order Service](./order-service/README.md)
-- [Notification Service](./notification-service/README.md)
+- [설계 문서 전체](docs/DETAILS.md)
+- 6인 팀 프로젝트
